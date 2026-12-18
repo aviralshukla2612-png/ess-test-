@@ -449,7 +449,7 @@ export default function TypingPage() {
             className="w-full sm:w-auto bg-slate-900 hover:bg-black text-white"
             iconRight={ArrowRight}
           >
-            Submit & Calculate Total Score
+            Submit Assessment
           </Button>
         </div>
       </motion.div>
