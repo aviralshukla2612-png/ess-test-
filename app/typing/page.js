@@ -18,12 +18,13 @@ import Logo from "@/components/ui/Logo";
 import Button from "@/components/ui/Button";
 import { useAssessment } from "@/context/AssessmentContext";
 import { TYPING_WORDS } from "@/data/typingWords";
+import { assessmentService } from "@/services/assessmentService";
 
 const TEST_DURATION = 60; // 60 seconds word typing test
 
 export default function TypingPage() {
   const router = useRouter();
-  const { candidateInfo, tabSwitchCount } = useAssessment();
+  const { candidateInfo, tabSwitchCount, attemptId } = useAssessment();
 
   // Words list (shuffled subset of curated words)
   const [words, setWords] = useState([]);
@@ -76,8 +77,8 @@ export default function TypingPage() {
       ? Math.round((correctKeystrokes / totalKeystrokes) * 100)
       : 100;
 
-  // Stable Complete typing test function (no recreations on keystrokes)
-  const finishTypingTest = useCallback(() => {
+  // Stable Complete typing test function (persists typing metrics to PostgreSQL)
+  const finishTypingTest = useCallback(async () => {
     if (isFinishedRef.current) return;
     isFinishedRef.current = true;
     setIsFinished(true);
@@ -112,7 +113,7 @@ export default function TypingPage() {
       grade: typingGrade
     };
 
-    // Save final combined results
+    // Save final combined results to Backend PostgreSQL + sessionStorage
     if (typeof window !== "undefined") {
       const stored = sessionStorage.getItem("emperor_assessment_results");
       let currentPayload = {};
@@ -124,17 +125,46 @@ export default function TypingPage() {
         }
       }
 
+      const activeAttemptId =
+        attemptId ||
+        currentPayload.attemptId ||
+        sessionStorage.getItem("emperor_attempt_id") ||
+        null;
+
+      let serverResult = null;
+      if (activeAttemptId) {
+        try {
+          const res = await assessmentService.completeAttempt(
+            activeAttemptId,
+            typingMetrics,
+            tabSwitchCount || currentPayload.tabSwitchCount || 0
+          );
+          if (res?.success && res?.data) {
+            serverResult = res.data;
+          }
+        } catch (err) {
+          console.warn("Failed to save typing result to backend:", err?.message || err);
+        }
+      }
+
       const combinedPayload = {
         ...currentPayload,
-        id: currentPayload.id || `att_${Date.now()}`,
+        id: serverResult?.attemptId || activeAttemptId || currentPayload.id || `att_${Date.now()}`,
+        attemptId: serverResult?.attemptId || activeAttemptId,
         completed: true,
+        score: serverResult?.score ?? currentPayload.score ?? 0,
+        totalQuestions: serverResult?.totalQuestions ?? currentPayload.totalQuestions ?? 15,
+        scorePercentage: serverResult?.percentage ?? currentPayload.scorePercentage ?? 0,
+        sectionBreakdown: serverResult?.sectionBreakdown || currentPayload.sectionBreakdown,
+        totalSecondsSpent: serverResult?.totalSecondsSpent ?? currentPayload.totalSecondsSpent ?? 0,
+        tabSwitchCount: serverResult?.tabSwitchCount ?? tabSwitchCount ?? currentPayload.tabSwitchCount ?? 0,
         typingResult: typingMetrics,
-        endTime: new Date().toISOString()
+        endTime: serverResult?.completedAt || new Date().toISOString()
       };
 
       sessionStorage.setItem("emperor_assessment_results", JSON.stringify(combinedPayload));
 
-      // Persist into all submissions list for Admin Panel
+      // Keep local backup for offline resilience
       try {
         const allRaw = localStorage.getItem("emperor_all_submissions");
         const allSubmissions = allRaw ? JSON.parse(allRaw) : [];
@@ -149,7 +179,7 @@ export default function TypingPage() {
     setTimeout(() => {
       router.push("/completed");
     }, 300);
-  }, [router]);
+  }, [router, attemptId, tabSwitchCount]);
 
   // Ultra-smooth wall-clock 60-second Countdown Timer (immune to keystroke re-renders)
   useEffect(() => {

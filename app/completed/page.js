@@ -63,7 +63,7 @@ export default function CompletedPage() {
               allSubmissions.unshift(parsed);
               localStorage.setItem("emperor_all_submissions", JSON.stringify(allSubmissions));
             }
-          } catch (e) {}
+          } catch (e) { }
         } catch (e) {
           console.error(e);
         }
@@ -83,11 +83,10 @@ export default function CompletedPage() {
     grade: "Completed"
   };
 
-  const sectionBreakdown = submissionData?.sectionBreakdown || {
-    [SECTIONS.MATHEMATICS]: { correct: 0, total: 5 },
-    [SECTIONS.LOGICAL_REASONING]: { correct: 0, total: 5 },
-    [SECTIONS.DEVELOPER_TECHNICAL]: { correct: 0, total: 5 }
-  };
+  const rawBreakdown = submissionData?.sectionBreakdown || {};
+  const mathSec = rawBreakdown.MATHEMATICS || rawBreakdown[SECTIONS.MATHEMATICS] || { correct: 0, total: 5 };
+  const reasoningSec = rawBreakdown.LOGICAL_REASONING || rawBreakdown[SECTIONS.LOGICAL_REASONING] || { correct: 0, total: 5 };
+  const devSec = rawBreakdown.DEVELOPER_TECHNICAL || rawBreakdown[SECTIONS.DEVELOPER_TECHNICAL] || { correct: 0, total: 5 };
 
   const performanceTier = submissionData?.performanceTier || (score >= 12 ? "Platinum Tier / Exceptional" : score >= 9 ? "Advanced / Qualified" : "Proficient");
 
@@ -167,7 +166,7 @@ export default function CompletedPage() {
                 </span>
                 <span className="bg-slate-900 text-white px-2 py-0.5 rounded text-[10px] font-mono">{typingResult.grade || "Evaluated"}</span>
               </div>
-              
+
               <div className="flex items-baseline gap-4 mt-1">
                 <div>
                   <span className="text-4xl sm:text-5xl font-black font-mono tracking-tight text-slate-900">
@@ -211,12 +210,12 @@ export default function CompletedPage() {
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
             <div className="text-xs font-bold text-slate-900 mb-1">1. Mathematics</div>
             <div className="text-xl font-bold font-mono text-slate-900 mt-1">
-              {sectionBreakdown[SECTIONS.MATHEMATICS]?.correct ?? 0} / 5
+              {mathSec.correct ?? 0} / {mathSec.total || 5}
             </div>
             <div className="w-full h-1.5 bg-slate-200 rounded-full mt-2.5 overflow-hidden">
               <div
                 className="h-full bg-slate-900 rounded-full"
-                style={{ width: `${(((sectionBreakdown[SECTIONS.MATHEMATICS]?.correct ?? 0) / 5) * 100)}%` }}
+                style={{ width: `${(((mathSec.correct ?? 0) / (mathSec.total || 5)) * 100)}%` }}
               />
             </div>
           </div>
@@ -225,12 +224,12 @@ export default function CompletedPage() {
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
             <div className="text-xs font-bold text-slate-900 mb-1">2. Logical Reasoning</div>
             <div className="text-xl font-bold font-mono text-slate-900 mt-1">
-              {sectionBreakdown[SECTIONS.LOGICAL_REASONING]?.correct ?? 0} / 5
+              {reasoningSec.correct ?? 0} / {reasoningSec.total || 5}
             </div>
             <div className="w-full h-1.5 bg-slate-200 rounded-full mt-2.5 overflow-hidden">
               <div
                 className="h-full bg-slate-900 rounded-full"
-                style={{ width: `${(((sectionBreakdown[SECTIONS.LOGICAL_REASONING]?.correct ?? 0) / 5) * 100)}%` }}
+                style={{ width: `${(((reasoningSec.correct ?? 0) / (reasoningSec.total || 5)) * 100)}%` }}
               />
             </div>
           </div>
@@ -239,12 +238,12 @@ export default function CompletedPage() {
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
             <div className="text-xs font-bold text-slate-900 mb-1">3. Developer / Tech</div>
             <div className="text-xl font-bold font-mono text-slate-900 mt-1">
-              {sectionBreakdown[SECTIONS.DEVELOPER_TECHNICAL]?.correct ?? 0} / 5
+              {devSec.correct ?? 0} / {devSec.total || 5}
             </div>
             <div className="w-full h-1.5 bg-slate-200 rounded-full mt-2.5 overflow-hidden">
               <div
                 className="h-full bg-slate-900 rounded-full"
-                style={{ width: `${(((sectionBreakdown[SECTIONS.DEVELOPER_TECHNICAL]?.correct ?? 0) / 5) * 100)}%` }}
+                style={{ width: `${(((devSec.correct ?? 0) / (devSec.total || 5)) * 100)}%` }}
               />
             </div>
           </div>

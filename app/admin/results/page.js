@@ -76,6 +76,7 @@ export default function ResultsPage() {
                   <th className="py-3.5 px-4 font-bold">Candidate</th>
                   <th className="py-3.5 px-4 font-bold">Enroll No.</th>
                   <th className="py-3.5 px-4 font-bold">MCQ Score</th>
+                  <th className="py-3.5 px-4 font-bold">Section Scores</th>
                   <th className="py-3.5 px-4 font-bold">Typing Speed</th>
                   <th className="py-3.5 px-4 font-bold">Status</th>
                   <th className="py-3.5 px-4 font-bold text-right">Action</th>
@@ -94,8 +95,26 @@ export default function ResultsPage() {
                     </td>
 
                     <td className="py-4 px-4 font-mono font-bold text-slate-900">
-                      <span className="text-base">{item.score}</span> / 15
+                      <span className="text-base">{item.score}</span> / {item.totalQuestions || 15}
                       <span className="text-[10px] text-slate-400 font-normal ml-1">({item.percentage}%)</span>
+                    </td>
+
+                    <td className="py-4 px-4 font-mono text-[11px]">
+                      {item.sectionBreakdown ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
+                            M: <strong>{item.sectionBreakdown.MATHEMATICS?.correct ?? 0}</strong>/{item.sectionBreakdown.MATHEMATICS?.total || 5}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
+                            L: <strong>{item.sectionBreakdown.LOGICAL_REASONING?.correct ?? 0}</strong>/{item.sectionBreakdown.LOGICAL_REASONING?.total || 5}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
+                            T: <strong>{item.sectionBreakdown.DEVELOPER_TECHNICAL?.correct ?? 0}</strong>/{item.sectionBreakdown.DEVELOPER_TECHNICAL?.total || 5}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
 
                     <td className="py-4 px-4 font-mono">

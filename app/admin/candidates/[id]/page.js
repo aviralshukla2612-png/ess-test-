@@ -175,7 +175,25 @@ export default function CandidateDetailPage() {
                   </div>
                   <div className="text-sm font-bold text-slate-900">
                     Score: {attempt.score} / 15 ({attempt.percentage}%)
+                    {attempt.typingResult && (
+                      <span className="ml-2 text-xs font-mono font-semibold text-slate-600">
+                        • Typing: {attempt.typingResult.wpm} WPM ({attempt.typingResult.accuracy}%)
+                      </span>
+                    )}
                   </div>
+                  {attempt.sectionBreakdown && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5 font-mono text-[11px]">
+                      <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
+                        Math: <strong>{attempt.sectionBreakdown.MATHEMATICS?.correct ?? 0}</strong>/{attempt.sectionBreakdown.MATHEMATICS?.total || 5}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
+                        Logic: <strong>{attempt.sectionBreakdown.LOGICAL_REASONING?.correct ?? 0}</strong>/{attempt.sectionBreakdown.LOGICAL_REASONING?.total || 5}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
+                        Tech: <strong>{attempt.sectionBreakdown.DEVELOPER_TECHNICAL?.correct ?? 0}</strong>/{attempt.sectionBreakdown.DEVELOPER_TECHNICAL?.total || 5}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <Link href={`/admin/results/${attempt.id}`}>

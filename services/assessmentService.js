@@ -31,10 +31,10 @@ export const assessmentService = {
     return await apiRequest(`/assessment/attempt/${attemptId}`);
   },
 
-  async submitAnswer(attemptId, questionId, answer, timeSpent) {
+  async submitAnswer(attemptId, questionId, answer, timeSpent, isTimeout = false, tabSwitchCount = 0) {
     return await apiRequest(`/assessment/attempt/${attemptId}/answer`, {
       method: 'POST',
-      body: JSON.stringify({ questionId, answer, timeSpent })
+      body: JSON.stringify({ questionId, answer, timeSpent, isTimeout, tabSwitchCount })
     });
   },
 
@@ -45,10 +45,10 @@ export const assessmentService = {
     });
   },
 
-  async completeAttempt(attemptId, typingResult) {
+  async completeAttempt(attemptId, typingResult, tabSwitchCount = 0) {
     return await apiRequest(`/assessment/attempt/${attemptId}/complete`, {
       method: 'POST',
-      body: JSON.stringify({ typingResult })
+      body: JSON.stringify({ typingResult, tabSwitchCount })
     });
   }
 };

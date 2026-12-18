@@ -16,6 +16,36 @@ const SERVER_GRACE_PERIOD = 4;
 app.use(cors({ origin: '*', credentials: true }));
 app.use(express.json({ limit: '10mb' }));
 
+// Helper: compute section-wise score breakdown from snapshot & saved answers
+function computeSectionBreakdown(snapshot = [], answers = []) {
+  const breakdown = {
+    MATHEMATICS: { correct: 0, total: 0 },
+    LOGICAL_REASONING: { correct: 0, total: 0 },
+    DEVELOPER_TECHNICAL: { correct: 0, total: 0 }
+  };
+
+  for (const sq of snapshot) {
+    if (!sq || !sq.section) continue;
+    if (!breakdown[sq.section]) {
+      breakdown[sq.section] = { correct: 0, total: 0 };
+    }
+    breakdown[sq.section].total += 1;
+    const ans = answers.find((a) => a.questionId === sq.id);
+    if (ans && ans.isCorrect) {
+      breakdown[sq.section].correct += 1;
+    }
+  }
+
+  // Fallback defaults if snapshot was empty
+  if (snapshot.length === 0) {
+    breakdown.MATHEMATICS.total = 5;
+    breakdown.LOGICAL_REASONING.total = 5;
+    breakdown.DEVELOPER_TECHNICAL.total = 5;
+  }
+
+  return breakdown;
+}
+
 // Root & Health check endpoints
 app.get(['/', '/api', '/api/health'], (req, res) => {
   return res.json({
@@ -218,18 +248,18 @@ app.get('/api/candidates', requireAdminAuth, async (req, res) => {
       if (latest && latest.typingResultJson) {
         try {
           typingMetrics = JSON.parse(latest.typingResultJson);
-        } catch (e) {}
+        } catch (e) { }
       }
       return {
         ...c,
         latestAttempt: latest
           ? {
-              id: latest.id,
-              status: latest.status,
-              score: latest.score,
-              percentage: latest.percentage,
-              typingMetrics
-            }
+            id: latest.id,
+            status: latest.status,
+            score: latest.score,
+            percentage: latest.percentage,
+            typingMetrics
+          }
           : null
       };
     });
@@ -252,7 +282,22 @@ app.get('/api/candidates/:id', requireAdminAuth, async (req, res) => {
       }
     });
     if (!candidate) return res.status(404).json({ success: false, message: 'Candidate not found' });
-    return res.json({ success: true, data: candidate });
+
+    const enrichedAttempts = (candidate.attempts || []).map((a) => {
+      let snapshot = [];
+      let typingResult = null;
+      try { snapshot = JSON.parse(a.snapshotQuestions || '[]'); } catch (e) { }
+      if (a.typingResultJson) {
+        try { typingResult = JSON.parse(a.typingResultJson); } catch (e) { }
+      }
+      return {
+        ...a,
+        typingResult,
+        sectionBreakdown: computeSectionBreakdown(snapshot, a.answers || [])
+      };
+    });
+
+    return res.json({ success: true, data: { ...candidate, attempts: enrichedAttempts } });
   } catch (e) {
     return res.status(500).json({ success: false, message: e.message });
   }
@@ -293,7 +338,7 @@ app.get('/api/questions', async (req, res) => {
       let options = [];
       try {
         options = JSON.parse(q.optionsJson);
-      } catch (e) {}
+      } catch (e) { }
       return { ...q, options };
     });
 
@@ -313,7 +358,7 @@ app.get('/api/questions/export', async (req, res) => {
       let options = [];
       try {
         options = JSON.parse(q.optionsJson);
-      } catch (e) {}
+      } catch (e) { }
       return { ...q, options };
     });
     return res.json({ success: true, data: formatted });
@@ -329,7 +374,7 @@ app.get('/api/questions/:id', async (req, res) => {
     let options = [];
     try {
       options = JSON.parse(q.optionsJson);
-    } catch (e) {}
+    } catch (e) { }
     return res.json({ success: true, data: { ...q, options } });
   } catch (e) {
     return res.status(500).json({ success: false, message: e.message });
@@ -516,7 +561,7 @@ app.get('/api/assessment/configuration', async (req, res) => {
       const q = questionMap.get(id);
       if (!q) return null;
       let options = [];
-      try { options = JSON.parse(q.optionsJson); } catch (e) {}
+      try { options = JSON.parse(q.optionsJson); } catch (e) { }
       return { ...q, options };
     };
 
@@ -542,8 +587,8 @@ app.patch('/api/assessment/configuration', requireAdminAuth, async (req, res) =>
   try {
     const { name, mathQuestionIds, reasoningQuestionIds, developerQuestionIds } = req.body;
     if (!Array.isArray(mathQuestionIds) || mathQuestionIds.length !== 5 ||
-        !Array.isArray(reasoningQuestionIds) || reasoningQuestionIds.length !== 5 ||
-        !Array.isArray(developerQuestionIds) || developerQuestionIds.length !== 5) {
+      !Array.isArray(reasoningQuestionIds) || reasoningQuestionIds.length !== 5 ||
+      !Array.isArray(developerQuestionIds) || developerQuestionIds.length !== 5) {
       return res.status(400).json({ success: false, message: 'Configuration requires exactly 5 Mathematics, 5 Reasoning, and 5 Technical questions (15 total)' });
     }
 
@@ -574,10 +619,30 @@ app.patch('/api/assessment/configuration', requireAdminAuth, async (req, res) =>
 app.post('/api/assessment/start', async (req, res) => {
   try {
     const { candidateId } = req.body;
+    if (!candidateId) return res.status(400).json({ success: false, message: 'candidateId is required' });
+
     const candidate = await prisma.candidate.findUnique({ where: { id: candidateId } });
     if (!candidate) return res.status(400).json({ success: false, message: 'Candidate not found' });
 
-    const config = await prisma.assessmentConfiguration.findFirst({ where: { isActive: true }, orderBy: { version: 'desc' } });
+    let config = await prisma.assessmentConfiguration.findFirst({ where: { isActive: true }, orderBy: { version: 'desc' } });
+    if (!config) {
+      const math = await prisma.question.findMany({ where: { section: 'MATHEMATICS', isActive: true }, take: 5 });
+      const reasoning = await prisma.question.findMany({ where: { section: 'LOGICAL_REASONING', isActive: true }, take: 5 });
+      const dev = await prisma.question.findMany({ where: { section: 'DEVELOPER_TECHNICAL', isActive: true }, take: 5 });
+
+      config = await prisma.assessmentConfiguration.create({
+        data: {
+          version: 1,
+          name: 'Emperor Pre-Employment Evaluation',
+          isActive: true,
+          mathQuestionIds: JSON.stringify(math.map((q) => q.id)),
+          reasoningQuestionIds: JSON.stringify(reasoning.map((q) => q.id)),
+          developerQuestionIds: JSON.stringify(dev.map((q) => q.id)),
+          totalQuestions: math.length + reasoning.length + dev.length
+        }
+      });
+    }
+
     const mathIds = JSON.parse(config.mathQuestionIds || '[]');
     const reasoningIds = JSON.parse(config.reasoningQuestionIds || '[]');
     const devIds = JSON.parse(config.developerQuestionIds || '[]');
@@ -586,20 +651,23 @@ app.post('/api/assessment/start', async (req, res) => {
     const questions = await prisma.question.findMany({ where: { id: { in: allIds } } });
     const questionMap = new Map(questions.map((q) => [q.id, q]));
 
-    const snapshot = allIds.map((id, idx) => {
-      const q = questionMap.get(id);
-      let options = [];
-      try { options = JSON.parse(q?.optionsJson || '[]'); } catch (e) {}
-      return {
-        index: idx,
-        id: q?.id,
-        section: q?.section,
-        topic: q?.topic,
-        question: q?.question,
-        options,
-        timeLimit: 60
-      };
-    });
+    const snapshot = allIds
+      .map((id, idx) => {
+        const q = questionMap.get(id);
+        if (!q) return null;
+        let options = [];
+        try { options = JSON.parse(q.optionsJson || '[]'); } catch (e) { }
+        return {
+          index: idx,
+          id: q.id,
+          section: q.section,
+          topic: q.topic,
+          question: q.question,
+          options,
+          timeLimit: q.timeLimit || 60
+        };
+      })
+      .filter(Boolean);
 
     const now = new Date();
     const attempt = await prisma.assessmentAttempt.create({
@@ -620,10 +688,12 @@ app.post('/api/assessment/start', async (req, res) => {
       success: true,
       data: {
         attemptId: attempt.id,
+        assessmentVersion: config.version,
         candidateInfo: candidate,
-        totalQuestions: 15,
+        totalQuestions: snapshot.length,
         currentQuestionIndex: 0,
         currentQuestion: snapshot[0],
+        questions: snapshot,
         startedAt: attempt.startedAt
       }
     });
@@ -635,7 +705,7 @@ app.post('/api/assessment/start', async (req, res) => {
 app.post('/api/assessment/attempt/:attemptId/answer', async (req, res) => {
   try {
     const { attemptId } = req.params;
-    const { questionId, answer } = req.body;
+    const { questionId, answer, timeSpent: clientTimeSpent, isTimeout: clientIsTimeout, tabSwitchCount } = req.body;
 
     const attempt = await prisma.assessmentAttempt.findUnique({
       where: { id: attemptId },
@@ -652,23 +722,30 @@ app.post('/api/assessment/attempt/:attemptId/answer', async (req, res) => {
     }
 
     const realQuestion = await prisma.question.findUnique({ where: { id: questionId } });
+    if (!realQuestion) {
+      return res.status(404).json({ success: false, message: 'Question not found' });
+    }
+
     const now = new Date();
     const qStarted = new Date(attempt.questionStartedAt).getTime();
     const elapsedSeconds = Math.floor((now.getTime() - qStarted) / 1000);
-    const isTimeout = elapsedSeconds > (QUESTION_DURATION + SERVER_GRACE_PERIOD);
+    const isTimeout = Boolean(clientIsTimeout) || elapsedSeconds > (QUESTION_DURATION + SERVER_GRACE_PERIOD);
 
     let isCorrect = false;
     if (!isTimeout && answer) {
       isCorrect = String(answer).trim().toLowerCase() === String(realQuestion.correctAnswer).trim().toLowerCase();
     }
 
-    const timeSpent = isTimeout ? QUESTION_DURATION : Math.min(QUESTION_DURATION, Math.max(1, elapsedSeconds));
+    const fallbackSpent = Number.isFinite(Number(clientTimeSpent)) ? Number(clientTimeSpent) : elapsedSeconds;
+    const timeSpent = isTimeout
+      ? QUESTION_DURATION
+      : Math.min(QUESTION_DURATION, Math.max(1, elapsedSeconds > 0 ? elapsedSeconds : fallbackSpent));
 
-    await prisma.assessmentAnswer.create({
+    const createdAnswer = await prisma.assessmentAnswer.create({
       data: {
         attemptId: attempt.id,
         questionId: currentQ.id,
-        selectedAnswer: isTimeout ? null : String(answer || ''),
+        selectedAnswer: isTimeout ? null : (answer ? String(answer) : null),
         correctAnswer: realQuestion.correctAnswer,
         isCorrect,
         timeSpent,
@@ -680,6 +757,9 @@ app.post('/api/assessment/attempt/:attemptId/answer', async (req, res) => {
     const nextIndex = attempt.currentQuestionIndex + 1;
     const isFinished = nextIndex >= snapshot.length;
     const newScore = isCorrect ? attempt.score + 1 : attempt.score;
+    const newTotalSecondsSpent = attempt.totalSecondsSpent + timeSpent;
+    const newTabSwitchCount = Math.max(attempt.tabSwitchCount || 0, Number(tabSwitchCount) || 0);
+    const percentage = Number(((newScore / (snapshot.length || 15)) * 100).toFixed(1));
 
     await prisma.assessmentAttempt.update({
       where: { id: attempt.id },
@@ -687,19 +767,29 @@ app.post('/api/assessment/attempt/:attemptId/answer', async (req, res) => {
         currentQuestionIndex: nextIndex,
         questionStartedAt: now,
         score: newScore,
-        totalSecondsSpent: attempt.totalSecondsSpent + timeSpent,
+        totalSecondsSpent: newTotalSecondsSpent,
+        tabSwitchCount: newTabSwitchCount,
         status: isFinished ? 'COMPLETED' : 'IN_PROGRESS',
         completedAt: isFinished ? now : null,
-        percentage: Number(((newScore / snapshot.length) * 100).toFixed(1))
+        percentage
       }
     });
+
+    const allAnswers = [...(attempt.answers || []), createdAnswer];
+    const sectionBreakdown = isFinished ? computeSectionBreakdown(snapshot, allAnswers) : undefined;
 
     return res.json({
       success: true,
       data: {
         isFinished,
         nextQuestionIndex: nextIndex,
-        nextQuestion: isFinished ? null : snapshot[nextIndex]
+        nextQuestion: isFinished ? null : snapshot[nextIndex],
+        score: newScore,
+        totalQuestions: snapshot.length,
+        percentage,
+        totalSecondsSpent: newTotalSecondsSpent,
+        tabSwitchCount: newTabSwitchCount,
+        sectionBreakdown
       }
     });
   } catch (e) {
@@ -710,16 +800,47 @@ app.post('/api/assessment/attempt/:attemptId/answer', async (req, res) => {
 app.post('/api/assessment/attempt/:attemptId/complete', async (req, res) => {
   try {
     const { attemptId } = req.params;
-    const { typingResult } = req.body;
+    const { typingResult, tabSwitchCount } = req.body;
+
+    const existing = await prisma.assessmentAttempt.findUnique({
+      where: { id: attemptId },
+      include: { answers: true, candidate: true }
+    });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Assessment attempt not found' });
+    }
+
     const updated = await prisma.assessmentAttempt.update({
       where: { id: attemptId },
       data: {
         status: 'COMPLETED',
         completedAt: new Date(),
-        typingResultJson: typingResult ? JSON.stringify(typingResult) : null
+        typingResultJson: typingResult ? JSON.stringify(typingResult) : existing.typingResultJson,
+        tabSwitchCount: Math.max(existing.tabSwitchCount || 0, Number(tabSwitchCount) || 0)
       }
     });
-    return res.json({ success: true, data: updated });
+
+    let snapshot = [];
+    try { snapshot = JSON.parse(existing.snapshotQuestions || '[]'); } catch (e) { }
+    const sectionBreakdown = computeSectionBreakdown(snapshot, existing.answers || []);
+
+    return res.json({
+      success: true,
+      data: {
+        attemptId: updated.id,
+        candidate: existing.candidate,
+        status: updated.status,
+        score: updated.score,
+        totalQuestions: snapshot.length || 15,
+        percentage: updated.percentage,
+        totalSecondsSpent: updated.totalSecondsSpent,
+        tabSwitchCount: updated.tabSwitchCount,
+        startedAt: updated.startedAt,
+        completedAt: updated.completedAt,
+        sectionBreakdown,
+        typingResult: typingResult || (updated.typingResultJson ? JSON.parse(updated.typingResultJson) : null)
+      }
+    });
   } catch (e) {
     return res.status(500).json({ success: false, message: e.message });
   }
@@ -745,24 +866,31 @@ app.get('/api/results', requireAdminAuth, async (req, res) => {
 
     const attempts = await prisma.assessmentAttempt.findMany({
       where,
-      include: { candidate: true },
+      include: { candidate: true, answers: true },
       orderBy: { createdAt: 'desc' }
     });
 
     const formatted = attempts.map((a) => {
       let typingResult = null;
       if (a.typingResultJson) {
-        try { typingResult = JSON.parse(a.typingResultJson); } catch (e) {}
+        try { typingResult = JSON.parse(a.typingResultJson); } catch (e) { }
       }
+      let snapshot = [];
+      try { snapshot = JSON.parse(a.snapshotQuestions || '[]'); } catch (e) { }
+      const sectionBreakdown = computeSectionBreakdown(snapshot, a.answers || []);
+
       return {
         id: a.id,
         candidate: a.candidate,
         score: a.score,
-        totalQuestions: 15,
+        totalQuestions: snapshot.length || 15,
         percentage: a.percentage,
         status: a.status,
         startedAt: a.startedAt,
         completedAt: a.completedAt,
+        totalSecondsSpent: a.totalSecondsSpent,
+        tabSwitchCount: a.tabSwitchCount,
+        sectionBreakdown,
         typingResult
       };
     });
@@ -782,24 +910,23 @@ app.get('/api/results/:attemptId', async (req, res) => {
     if (!attempt) return res.status(404).json({ success: false, message: 'Result not found' });
 
     let snapshot = [];
-    try { snapshot = JSON.parse(attempt.snapshotQuestions || '[]'); } catch (e) {}
+    try { snapshot = JSON.parse(attempt.snapshotQuestions || '[]'); } catch (e) { }
     let typingResult = null;
     if (attempt.typingResultJson) {
-      try { typingResult = JSON.parse(attempt.typingResultJson); } catch (e) {}
+      try { typingResult = JSON.parse(attempt.typingResultJson); } catch (e) { }
     }
 
-    const sectionBreakdown = {
-      MATHEMATICS: { correct: 0, total: 5 },
-      LOGICAL_REASONING: { correct: 0, total: 5 },
-      DEVELOPER_TECHNICAL: { correct: 0, total: 5 }
-    };
+    const sectionBreakdown = computeSectionBreakdown(snapshot, attempt.answers || []);
+
+    // Fetch live questions as fallback for official correct answer if unanswered
+    const qIds = snapshot.map((sq) => sq.id).filter(Boolean);
+    const dbQuestions = qIds.length > 0 ? await prisma.question.findMany({ where: { id: { in: qIds } } }) : [];
+    const dbQuestionMap = new Map(dbQuestions.map((q) => [q.id, q]));
 
     const questionResults = snapshot.map((sq, idx) => {
       const ans = attempt.answers.find((a) => a.questionId === sq.id);
+      const dbQ = dbQuestionMap.get(sq.id);
       const isCorrect = Boolean(ans && ans.isCorrect);
-      if (sectionBreakdown[sq.section] && isCorrect) {
-        sectionBreakdown[sq.section].correct += 1;
-      }
       return {
         questionIndex: idx + 1,
         questionId: sq.id,
@@ -808,7 +935,7 @@ app.get('/api/results/:attemptId', async (req, res) => {
         question: sq.question,
         options: sq.options,
         candidateAnswer: ans ? ans.selectedAnswer : null,
-        correctAnswer: ans ? ans.correctAnswer : null,
+        correctAnswer: ans?.correctAnswer || dbQ?.correctAnswer || null,
         isCorrect,
         isTimeout: Boolean(ans?.isTimeout),
         timeSpent: ans ? ans.timeSpent : 60
@@ -822,8 +949,10 @@ app.get('/api/results/:attemptId', async (req, res) => {
         candidate: attempt.candidate,
         status: attempt.status,
         score: attempt.score,
-        totalQuestions: 15,
+        totalQuestions: snapshot.length || 15,
         percentage: attempt.percentage,
+        totalSecondsSpent: attempt.totalSecondsSpent,
+        tabSwitchCount: attempt.tabSwitchCount,
         startedAt: attempt.startedAt,
         completedAt: attempt.completedAt,
         sectionBreakdown,

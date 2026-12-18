@@ -102,8 +102,12 @@ export default function ResultBreakdownPage() {
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-300">
-            <span>Assessment Status:</span>
+          <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+            <span>
+              Time: <strong className="text-white font-mono">{Math.floor((result.totalSecondsSpent || 0) / 60)}m {(result.totalSecondsSpent || 0) % 60}s</strong>
+              {" • "}
+              Tab Switches: <strong className="text-white font-mono">{result.tabSwitchCount ?? 0}</strong>
+            </span>
             <span className="font-bold text-emerald-400 uppercase tracking-wider">{result.status}</span>
           </div>
         </div>

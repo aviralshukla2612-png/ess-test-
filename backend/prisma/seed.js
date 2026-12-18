@@ -256,54 +256,71 @@ async function main() {
   });
   console.log(`✓ Admin seeded: ${admin.email} (Password: Admin@123)`);
 
-  // 2. Seed Initial 15 Questions
-  const createdQuestions = [];
-  for (const q of INITIAL_QUESTIONS) {
-    const created = await prisma.question.create({
-      data: q
-    });
-    createdQuestions.push(created);
+  // 2. Seed Initial 15 Questions (idempotent: only seed if question bank is empty)
+  let existingQuestions = await prisma.question.findMany({ orderBy: { createdAt: 'asc' } });
+  if (existingQuestions.length === 0) {
+    for (const q of INITIAL_QUESTIONS) {
+      const created = await prisma.question.create({
+        data: q
+      });
+      existingQuestions.push(created);
+    }
+    console.log(`✓ Seeded ${existingQuestions.length} standard assessment questions.`);
+  } else {
+    console.log(`✓ Question bank already has ${existingQuestions.length} questions — skipping duplicate seed.`);
   }
-  console.log(`✓ Seeded ${createdQuestions.length} standard assessment questions.`);
 
-  // 3. Create Assessment Configuration (5 Math, 5 Reasoning, 5 Tech)
-  const mathIds = createdQuestions.filter((q) => q.section === 'MATHEMATICS').map((q) => q.id);
-  const reasoningIds = createdQuestions.filter((q) => q.section === 'LOGICAL_REASONING').map((q) => q.id);
-  const devIds = createdQuestions.filter((q) => q.section === 'DEVELOPER_TECHNICAL').map((q) => q.id);
-
-  const config = await prisma.assessmentConfiguration.upsert({
-    where: { version: 1 },
-    update: {
-      mathQuestionIds: JSON.stringify(mathIds),
-      reasoningQuestionIds: JSON.stringify(reasoningIds),
-      developerQuestionIds: JSON.stringify(devIds),
-      totalQuestions: 15,
-      isActive: true
-    },
-    create: {
-      version: 1,
-      name: 'Emperor Pre-Employment Evaluation (Standard)',
-      mathQuestionIds: JSON.stringify(mathIds),
-      reasoningQuestionIds: JSON.stringify(reasoningIds),
-      developerQuestionIds: JSON.stringify(devIds),
-      totalQuestions: 15,
-      isActive: true
-    }
+  // 3. Ensure Active Assessment Configuration exists (5 Math, 5 Reasoning, 5 Tech)
+  const existingConfig = await prisma.assessmentConfiguration.findFirst({
+    where: { isActive: true },
+    orderBy: { version: 'desc' }
   });
 
-  console.log(`✓ Active Assessment Configuration created (Version ${config.version}: 15 Questions [5 Math + 5 Reasoning + 5 Dev])`);
+  if (!existingConfig) {
+    const mathIds = existingQuestions.filter((q) => q.section === 'MATHEMATICS').slice(0, 5).map((q) => q.id);
+    const reasoningIds = existingQuestions.filter((q) => q.section === 'LOGICAL_REASONING').slice(0, 5).map((q) => q.id);
+    const devIds = existingQuestions.filter((q) => q.section === 'DEVELOPER_TECHNICAL').slice(0, 5).map((q) => q.id);
 
-  // 4. Create Initial Audit Log
-  await prisma.auditLog.create({
-    data: {
-      adminId: admin.id,
-      action: 'SYSTEM_INITIALIZATION',
-      entityType: 'System',
-      metadata: JSON.stringify({ seededAt: new Date().toISOString(), questionsCount: createdQuestions.length })
-    }
+    const config = await prisma.assessmentConfiguration.upsert({
+      where: { version: 1 },
+      update: {
+        mathQuestionIds: JSON.stringify(mathIds),
+        reasoningQuestionIds: JSON.stringify(reasoningIds),
+        developerQuestionIds: JSON.stringify(devIds),
+        totalQuestions: mathIds.length + reasoningIds.length + devIds.length,
+        isActive: true
+      },
+      create: {
+        version: 1,
+        name: 'Emperor Pre-Employment Evaluation (Standard)',
+        mathQuestionIds: JSON.stringify(mathIds),
+        reasoningQuestionIds: JSON.stringify(reasoningIds),
+        developerQuestionIds: JSON.stringify(devIds),
+        totalQuestions: mathIds.length + reasoningIds.length + devIds.length,
+        isActive: true
+      }
+    });
+
+    console.log(`✓ Active Assessment Configuration created (Version ${config.version}: 15 Questions [5 Math + 5 Reasoning + 5 Dev])`);
+  } else {
+    console.log(`✓ Active Assessment Configuration already exists (Version ${existingConfig.version}) — preserving admin config.`);
+  }
+
+  // 4. Create Initial Audit Log only on fresh initialization
+  const existingInitLog = await prisma.auditLog.findFirst({
+    where: { action: 'SYSTEM_INITIALIZATION' }
   });
-
-  console.log('✓ Initial Audit Log recorded.');
+  if (!existingInitLog) {
+    await prisma.auditLog.create({
+      data: {
+        adminId: admin.id,
+        action: 'SYSTEM_INITIALIZATION',
+        entityType: 'System',
+        metadata: JSON.stringify({ seededAt: new Date().toISOString(), questionsCount: existingQuestions.length })
+      }
+    });
+    console.log('✓ Initial Audit Log recorded.');
+  }
   console.log('--- Database Seeding Completed Successfully ---');
 }
 

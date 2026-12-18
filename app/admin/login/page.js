@@ -9,8 +9,8 @@ import {
   Mail,
   ArrowRight,
   AlertCircle,
-  KeyRound,
-  Sparkles
+  Eye,
+  EyeOff
 } from "lucide-react";
 import Logo from "@/components/ui/Logo";
 import Button from "@/components/ui/Button";
@@ -18,8 +18,9 @@ import { authService } from "@/services/authService";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("admin@emperorsmartsolutions.com");
-  const [password, setPassword] = useState("Admin@123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -76,7 +77,7 @@ export default function AdminLoginPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
               Admin Email
@@ -88,9 +89,10 @@ export default function AdminLoginPage() {
               <input
                 type="email"
                 required
+                autoComplete="off"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@emperorsmartsolutions.com"
+                placeholder="Enter admin email"
                 className="w-full pl-10 pr-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 outline-none focus:border-white focus:bg-white/10 transition-all font-mono"
               />
             </div>
@@ -105,33 +107,31 @@ export default function AdminLoginPage() {
                 <Lock className="w-4 h-4" />
               </div>
               <input
-                type="password"
+                type={showPassword ? "text" : "password"}
                 required
+                autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full pl-10 pr-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 outline-none focus:border-white focus:bg-white/10 transition-all font-mono"
+                placeholder="Enter master password"
+                className="w-full pl-10 pr-11 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 outline-none focus:border-white focus:bg-white/10 transition-all font-mono"
               />
-            </div>
-          </div>
-
-          {/* Quick Demo Credentials Reminder */}
-          <div className="p-3 rounded-xl bg-white/[0.03] border border-white/5 text-[11px] text-slate-400 flex items-start gap-2">
-            <KeyRound className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-            <div>
-              <span>Default Credentials:</span>
-              <div className="font-mono text-white text-[10px] mt-0.5">
-                admin@emperorsmartsolutions.com / Admin@123
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-white transition-colors cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
 
           <Button
             type="submit"
-            variant="primary"
+            variant="secondary"
             size="lg"
             disabled={isLoading}
-            className="w-full bg-white text-slate-950 hover:bg-slate-200 mt-4 font-bold"
+            className="w-full !bg-white !text-slate-950 hover:!bg-slate-200 mt-4 font-bold"
             iconRight={ArrowRight}
           >
             {isLoading ? "Authenticating..." : "Sign In to Admin Panel"}
