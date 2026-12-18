@@ -4,13 +4,11 @@ import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import confetti from "canvas-confetti";
 import {
-  ShieldCheck,
   Home,
   User,
   Mail,
   Briefcase,
-  CheckCircle2,
-  Lock
+  CheckCircle2
 } from "lucide-react";
 import Logo from "@/components/ui/Logo";
 import Button from "@/components/ui/Button";
@@ -105,32 +103,11 @@ export default function CompletedPage() {
           transition={{ delay: 0.15 }}
         >
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mb-2">
-            Assessment Submitted Successfully
+            Thank You! Assessment Submitted
           </h1>
-          <p className="text-slate-600 text-xs sm:text-sm max-w-lg mx-auto mb-6 leading-relaxed">
-            Thank you for completing the Emperor Smart Solutions assessment and typing test. Your responses have been securely recorded and submitted to our recruitment team for review.
+          <p className="text-slate-600 text-xs sm:text-sm max-w-md mx-auto mb-6 leading-relaxed">
+            Your assessment has been submitted successfully. Our team will review your responses and get back to you soon.
           </p>
-        </motion.div>
-
-        {/* Confidential Evaluation Notice */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
-          className="p-5 rounded-2xl bg-slate-900 text-white text-left mb-6 flex items-start gap-3.5 shadow-sm"
-        >
-          <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-5 h-5 text-emerald-400" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-400 font-mono mb-1">
-              <Lock className="w-3.5 h-3.5" />
-              <span>Results Confidential</span>
-            </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Your evaluation report has been forwarded to the HR &amp; Technical panel. Shortlisted candidates will be contacted directly via email or phone.
-            </p>
-          </div>
         </motion.div>
 
         {/* Candidate Profile Details */}
